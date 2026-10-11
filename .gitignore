@@ -14,8 +14,11 @@ out/
 venv/
 .venv/
 __pycache__/
-*.pyc
+*.py[cod]
 
+# Trained models (keep locally; regenerate when needed)
+models/*.joblib
+models/*.pkl
 # Environment variables and secrets
 .env
 .env.*

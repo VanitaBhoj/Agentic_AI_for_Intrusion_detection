@@ -1,0 +1,92 @@
+{
+  "DDoS": {
+    "playbook_id": "PB-DDOS-01",
+    "recommended_actions": [
+      "Rate-limit or temporarily block the source IP at the perimeter.",
+      "Preserve flow logs and packet captures for the incident window.",
+      "Notify the on-call analyst and confirm service health."
+    ],
+    "requires_approval": true,
+    "disruptive": true
+  },
+  "DoS": {
+    "playbook_id": "PB-DOS-01",
+    "recommended_actions": [
+      "Throttle connections from the source.",
+      "Preserve application and flow logs.",
+      "Notify the analyst to confirm service impact."
+    ],
+    "requires_approval": true,
+    "disruptive": true
+  },
+  "PortScan": {
+    "playbook_id": "PB-SCAN-01",
+    "recommended_actions": [
+      "Increase monitoring on the scanned asset.",
+      "Preserve related connection history.",
+      "Notify the analyst; block only if scanning persists."
+    ],
+    "requires_approval": true,
+    "disruptive": true
+  },
+  "BruteForce": {
+    "playbook_id": "PB-BF-01",
+    "recommended_actions": [
+      "Temporarily lock or challenge the targeted account after analyst approval.",
+      "Preserve authentication and flow evidence.",
+      "Alert the asset owner."
+    ],
+    "requires_approval": true,
+    "disruptive": true
+  },
+  "Web Attack": {
+    "playbook_id": "PB-WEB-01",
+    "recommended_actions": [
+      "Review the targeted web application logs.",
+      "Preserve request evidence; do not auto-block unless approved.",
+      "Notify the application owner."
+    ],
+    "requires_approval": true,
+    "disruptive": true
+  },
+  "Bot": {
+    "playbook_id": "PB-BOT-01",
+    "recommended_actions": [
+      "Isolate the suspected internal host after approval.",
+      "Preserve C2-like flow evidence.",
+      "Notify the endpoint owner."
+    ],
+    "requires_approval": true,
+    "disruptive": true
+  },
+  "Heartbleed": {
+    "playbook_id": "PB-TLS-01",
+    "recommended_actions": [
+      "Review the TLS service version and certificates after analyst approval.",
+      "Preserve related flow evidence.",
+      "Notify the asset owner; do not restart services automatically."
+    ],
+    "requires_approval": true,
+    "disruptive": true
+  },
+  "Infiltration": {
+    "playbook_id": "PB-EXFIL-01",
+    "recommended_actions": [
+      "Contain outbound transfer after analyst approval.",
+      "Preserve logs for the source and destination.",
+      "Escalate as a potential data-loss incident."
+    ],
+    "requires_approval": true,
+    "disruptive": true
+  },
+  "default": {
+    "playbook_id": "PB-GEN-01",
+    "recommended_actions": [
+      "Preserve related logs.",
+      "Continue monitoring the source and destination.",
+      "Notify an analyst for manual review."
+    ],
+    "requires_approval": false,
+    "disruptive": false
+  }
+}

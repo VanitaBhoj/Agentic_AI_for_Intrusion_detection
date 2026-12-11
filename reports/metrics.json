@@ -1,0 +1,72 @@
+{
+  "source": "CICIDS2017-reduced-multiclass",
+  "rows_used": 137436,
+  "features": [
+    "fwd_packet_length_max",
+    "fwd_packet_length_mean",
+    "fwd_packet_length_std",
+    "bwd_packet_length_std"
+  ],
+  "label_map": {
+    "0": "BENIGN",
+    "1": "DoS Hulk",
+    "2": "PortScan",
+    "3": "DDoS",
+    "4": "DoS GoldenEye",
+    "5": "FTP-Patator",
+    "6": "SSH-Patator",
+    "7": "DoS slowloris",
+    "8": "DoS Slowhttptest",
+    "9": "Bot",
+    "10": "Infiltration",
+    "11": "Heartbleed"
+  },
+  "binary_best": "xgboost",
+  "multiclass_best": "xgboost",
+  "random_forest_binary": {
+    "name": "RandomForest binary",
+    "precision": 0.9586282186417708,
+    "recall": 0.9059376000569213,
+    "f1": 0.9315384193294679,
+    "false_positive_rate": 0.17584,
+    "confusion_matrix": {
+      "tn": 5151,
+      "fp": 1099,
+      "fn": 2644,
+      "tp": 25465
+    },
+    "report": "              precision    recall  f1-score   support\n\n           0     0.6608    0.8242    0.7335      6250\n           1     0.9586    0.9059    0.9315     28109\n\n    accuracy                         0.8911     34359\n   macro avg     0.8097    0.8650    0.8325     34359\nweighted avg     0.9045    0.8911    0.8955     34359\n"
+  },
+  "xgboost_binary": {
+    "name": "XGBoost binary",
+    "precision": 0.9393351615276571,
+    "recall": 0.9992529083211783,
+    "f1": 0.9683680681250108,
+    "false_positive_rate": 0.29024,
+    "confusion_matrix": {
+      "tn": 4436,
+      "fp": 1814,
+      "fn": 21,
+      "tp": 28088
+    },
+    "report": "              precision    recall  f1-score   support\n\n           0     0.9953    0.7098    0.8286      6250\n           1     0.9393    0.9993    0.9684     28109\n\n    accuracy                         0.9466     34359\n   macro avg     0.9673    0.8545    0.8985     34359\nweighted avg     0.9495    0.9466    0.9429     34359\n"
+  },
+  "multiclass_macro_f1": {
+    "random_forest": 0.7650572098076754,
+    "xgboost": 0.7824997606918752
+  },
+  "classes": [
+    "BENIGN",
+    "Bot",
+    "DDoS",
+    "DoS GoldenEye",
+    "DoS Hulk",
+    "DoS Slowhttptest",
+    "DoS slowloris",
+    "FTP-Patator",
+    "Heartbleed",
+    "Infiltration",
+    "PortScan",
+    "SSH-Patator"
+  ]
+}

@@ -1,0 +1,86 @@
+{
+  "DDoS": {
+    "tactic": "Impact",
+    "technique_id": "T1498",
+    "technique": "Network Denial of Service",
+    "summary": "High packet or byte rates aimed at exhausting a service or link."
+  },
+  "DoS": {
+    "tactic": "Impact",
+    "technique_id": "T1499",
+    "technique": "Endpoint Denial of Service",
+    "summary": "Resource exhaustion against an application or host."
+  },
+  "DoS Hulk": {
+    "tactic": "Impact",
+    "technique_id": "T1499",
+    "technique": "Endpoint Denial of Service",
+    "summary": "HTTP flooding consistent with DoS Hulk in CICIDS2017."
+  },
+  "DoS GoldenEye": {
+    "tactic": "Impact",
+    "technique_id": "T1499",
+    "technique": "Endpoint Denial of Service",
+    "summary": "Slow HTTP exhaustion consistent with GoldenEye."
+  },
+  "DoS slowloris": {
+    "tactic": "Impact",
+    "technique_id": "T1499",
+    "technique": "Endpoint Denial of Service",
+    "summary": "Slowloris-style incomplete HTTP connections."
+  },
+  "DoS Slowhttptest": {
+    "tactic": "Impact",
+    "technique_id": "T1499",
+    "technique": "Endpoint Denial of Service",
+    "summary": "Slow HTTP headers or body used to hold server threads."
+  },
+  "PortScan": {
+    "tactic": "Discovery",
+    "technique_id": "T1046",
+    "technique": "Network Service Discovery",
+    "summary": "Probing many ports or hosts to map reachable services."
+  },
+  "BruteForce": {
+    "tactic": "Credential Access",
+    "technique_id": "T1110",
+    "technique": "Brute Force",
+    "summary": "Repeated authentication attempts against remote services."
+  },
+  "FTP-Patator": {
+    "tactic": "Credential Access",
+    "technique_id": "T1110",
+    "technique": "Brute Force",
+    "summary": "Repeated FTP login attempts."
+  },
+  "SSH-Patator": {
+    "tactic": "Credential Access",
+    "technique_id": "T1110.001",
+    "technique": "Brute Force: Password Guessing",
+    "summary": "Repeated SSH login attempts."
+  },
+  "Web Attack": {
+    "tactic": "Initial Access",
+    "technique_id": "T1190",
+    "technique": "Exploit Public-Facing Application",
+    "summary": "Suspicious web requests against HTTP/HTTPS services."
+  },
+  "Heartbleed": {
+    "tactic": "Credential Access",
+    "technique_id": "T1190",
+    "technique": "Exploit Public-Facing Application",
+    "summary": "TLS heartbeat-style oversized responses associated with Heartbleed."
+  },
+  "Bot": {
+    "tactic": "Command and Control",
+    "technique_id": "T1071",
+    "technique": "Application Layer Protocol",
+    "summary": "Periodic or beacon-like flows consistent with botnet C2."
+  },
+  "Infiltration": {
+    "tactic": "Exfiltration",
+    "technique_id": "T1041",
+    "technique": "Exfiltration Over C2 Channel",
+    "summary": "Unusual outbound volume after an initial foothold."
+  }
+}

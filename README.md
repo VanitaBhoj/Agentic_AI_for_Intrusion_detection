@@ -50,7 +50,7 @@ Incident reports are generated after investigation:
 - `GET /reports/{incident_id}` returns the latest structured JSON report.
 - `GET /reports/{incident_id}/download` downloads the Markdown report.
 
-Reports are stored with existing agent-run data; an incident must have a completed investigation and reporting stage before either endpoint returns a report. Approval decisions are reflected in report history, but approval does not execute containment.
+Reports are stored with existing agent-run data; an incident must have a completed investigation and reporting stage before either endpoint returns a report. An analyst approval records a demo-only simulation of the recommended response steps. It does not change firewall, host, or account systems.
 
 ## What is in this version
 

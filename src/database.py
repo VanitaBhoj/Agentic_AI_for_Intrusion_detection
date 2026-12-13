@@ -5,6 +5,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 
 from src.config import CORRELATION_WINDOW_SECONDS, DATABASE_DIR, DB_PATH, MAX_STORED_EVENTS
+from src.event_confidence import latest_classifier_confidence
 
 _SCHEMA_VERSION = 1
 
@@ -785,6 +786,40 @@ def get_incidents(limit: int = 50):
     return [dict(row) for row in rows]
 
 
+def _normalize_saved_mitre_mapping(
+    mapping: object,
+    attack_type: str | None,
+) -> object:
+    if not isinstance(mapping, dict) or not attack_type:
+        return mapping
+    from src.knowledge_base import get_attack_mapping
+
+    current_mapping = get_attack_mapping(attack_type)
+    if (
+        not current_mapping.get("tactic_id")
+        or mapping.get("technique_id") != current_mapping.get("technique_id")
+    ):
+        return mapping
+    normalized = dict(mapping)
+    normalized["tactic_id"] = normalized.get("tactic_id") or current_mapping["tactic_id"]
+    normalized["tactic_name"] = normalized.get("tactic_name") or current_mapping["tactic"]
+    normalized["technique_name"] = (
+        normalized.get("technique_name") or current_mapping["technique"]
+    )
+    if normalized.get("mapping_status") == "partially_mapped":
+        normalized["mapping_status"] = "mapped"
+    justification = normalized.get("justification")
+    if isinstance(justification, str) and "does not provide a tactic ID" in justification:
+        prior_reason = justification.split(
+            " The knowledge base does not provide a tactic ID.", 1
+        )[0]
+        normalized["justification"] = (
+            f"{prior_reason} The knowledge base identifies the tactic as "
+            f"{current_mapping['tactic_id']}."
+        )
+    return normalized
+
+
 def get_incident(incident_id: str):
     with get_connection() as connection:
         incident = connection.execute(
@@ -816,21 +851,45 @@ def get_incident(incident_id: str):
             """,
             (incident_id,),
         ).fetchall()
+    incident_data = dict(incident)
+    event_data = [_decode_event(row) for row in events]
     agent_runs = [
         _decode_json_fields(
             row, ["investigation", "analysis", "recommendation"]
         )
         for row in runs
     ]
+    latest_confidence = latest_classifier_confidence(event_data)
     for agent_run in agent_runs:
         analysis = agent_run.get("analysis")
         if isinstance(analysis, dict):
+            if analysis.get("confidence") is None:
+                analysis["confidence"] = latest_confidence
+            attack_type = analysis.get("attack_type") or incident_data.get("attack_type")
+            analysis["mitre_agent"] = _normalize_saved_mitre_mapping(
+                analysis.get("mitre_agent"),
+                attack_type,
+            )
+            analysis["mitre"] = _normalize_saved_mitre_mapping(
+                analysis.get("mitre"),
+                attack_type,
+            )
             report = analysis.pop("_incident_report", None)
             if isinstance(report, dict):
+                attack_details = report.get("attack_details")
+                if (
+                    isinstance(attack_details, dict)
+                    and attack_details.get("confidence") is None
+                ):
+                    attack_details["confidence"] = analysis.get("confidence")
+                report["mitre_mapping"] = _normalize_saved_mitre_mapping(
+                    report.get("mitre_mapping"),
+                    attack_type,
+                )
                 agent_run["report"] = report
     return {
-        **dict(incident),
-        "events": [_decode_event(row) for row in events],
+        **incident_data,
+        "events": event_data,
         "agent_runs": agent_runs,
         "response_actions": [_decode_json_fields(row, ["actions"]) for row in actions],
     }
@@ -992,6 +1051,8 @@ def _update_response_workflow_metadata(
     decision: str,
     decided_by: str,
     decided_at: str,
+    execution_status: str,
+    simulation_result: dict | None,
 ) -> None:
     rows = connection.execute(
         """
@@ -1021,14 +1082,51 @@ def _update_response_workflow_metadata(
                 "decision": decision,
                 "decided_by": decided_by,
                 "decided_at": decided_at,
-                "execution_status": "NOT_EXECUTED",
+                "execution_status": execution_status,
+                "simulation_result": simulation_result,
             }
         )
+        recommendation["status"] = decision
+        recommendation["execution_status"] = execution_status
+        recommendation["simulation_result"] = simulation_result
         connection.execute(
             "UPDATE agent_runs SET recommendation = ? WHERE run_id = ?",
             (json.dumps(recommendation), row["run_id"]),
         )
         break
+
+
+def _simulate_approved_response(
+    connection: sqlite3.Connection,
+    response_action: sqlite3.Row,
+    simulated_at: str,
+) -> dict:
+    actions = json.loads(response_action["actions"] or "[]")
+    if not isinstance(actions, list):
+        raise ValueError("Stored response actions must be a list.")
+    incident = connection.execute(
+        "SELECT source_ip, dest_ip FROM incidents WHERE incident_id = ?",
+        (response_action["incident_id"],),
+    ).fetchone()
+    if incident is None:
+        raise ValueError("The incident for this response action no longer exists.")
+
+    return {
+        "mode": "SIMULATION_ONLY",
+        "simulated_at": simulated_at,
+        "target": {
+            "source_ip": incident["source_ip"] or "Unavailable",
+            "dest_ip": incident["dest_ip"] or "Unavailable",
+        },
+        "actions": [
+            {"description": action, "status": "SIMULATED"}
+            for action in actions
+            if isinstance(action, str) and action.strip()
+        ],
+        "message": (
+            "Demo simulation only. No firewall, host, or account systems were changed."
+        ),
+    }
 
 
 def decide_response(action_id: str, decision: str, decided_by: str) -> dict | None:
@@ -1044,6 +1142,12 @@ def decide_response(action_id: str, decision: str, decided_by: str) -> dict | No
             return None
         if row["status"] != "PENDING_APPROVAL":
             raise ValueError("This response is no longer pending approval.")
+        simulation_result = (
+            _simulate_approved_response(connection, row, now)
+            if decision == "APPROVED"
+            else None
+        )
+        execution_status = "SIMULATED" if simulation_result else "NOT_EXECUTED"
         connection.execute(
             """
             UPDATE response_actions
@@ -1069,10 +1173,30 @@ def decide_response(action_id: str, decision: str, decided_by: str) -> dict | No
             decision,
             decided_by,
             now,
+            execution_status,
+            simulation_result,
         )
-    log_audit(decided_by, f"response.{decision.lower()}", "response_action", action_id, {
+    audit_details = {
         "incident_id": row["incident_id"],
-    })
+        "execution_status": execution_status,
+    }
+    if simulation_result:
+        audit_details["simulation_result"] = simulation_result
+    log_audit(
+        decided_by,
+        f"response.{decision.lower()}",
+        "response_action",
+        action_id,
+        audit_details,
+    )
+    if simulation_result:
+        log_audit(
+            decided_by,
+            "response.simulated",
+            "response_action",
+            action_id,
+            audit_details,
+        )
     return get_incident(row["incident_id"])
 
 

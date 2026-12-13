@@ -60,6 +60,7 @@ def mitre_attack_agent(
     evidence_ids = _evidence_ids(investigation, threat_analysis)
     mapping = get_attack_mapping(attack_type)
 
+    tactic_id = mapping.get("tactic_id")
     technique_id = mapping.get("technique_id")
     technique_name = mapping.get("technique")
     tactic_name = mapping.get("tactic")
@@ -80,19 +81,18 @@ def mitre_attack_agent(
             mapping_status="unknown",
         )
 
-    # The current knowledge file has no tactic IDs. Preserve that fact instead
-    # of deriving or inventing one from the tactic name.
-    mapping_status = "partially_mapped"
+    mapping_status = "mapped" if tactic_id else "partially_mapped"
     confidence = 0.75
     justification = (
         f"Evidence {', '.join(evidence_ids) or 'from the investigation record'} "
         f"supports mapping {attack_type} to {technique_id} ({technique_name}) "
-        f"under the {tactic_name} tactic. The knowledge base does not provide a "
-        "tactic ID."
+        f"under the {tactic_name} tactic"
+        + (f" ({tactic_id})" if tactic_id else "")
+        + "."
     )
 
     return MitreMappingResult(
-        tactic_id=None,
+        tactic_id=tactic_id,
         tactic_name=tactic_name,
         technique_id=technique_id,
         technique_name=technique_name,

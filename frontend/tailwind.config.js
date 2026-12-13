@@ -4,8 +4,8 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        panel: "#111827",
-        ink: "#0b1220",
+        panel: "#ffffff",
+        ink: "#f8fafc",
       },
     },
   },

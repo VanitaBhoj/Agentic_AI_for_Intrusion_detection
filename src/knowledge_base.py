@@ -16,6 +16,7 @@ def get_attack_mapping(attack_type: str | None) -> dict:
     if not attack_type:
         return {
             "tactic": "Unknown",
+            "tactic_id": None,
             "technique_id": None,
             "technique": None,
             "summary": "No attack class was assigned.",
@@ -27,6 +28,7 @@ def get_attack_mapping(attack_type: str | None) -> dict:
         return catalog[family]
     return {
         "tactic": "Unknown",
+        "tactic_id": None,
         "technique_id": None,
         "technique": None,
         "summary": f"No ATT&CK mapping is defined for {attack_type}.",

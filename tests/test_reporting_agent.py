@@ -317,6 +317,8 @@ def test_markdown_contains_all_required_report_sections():
         "K. Analyst Recommendations",
     ):
         assert section in markdown
+    assert "```json" not in markdown
+    assert "**Attack Type:** DDoS" in markdown
     assert "No response action was executed." in markdown
 
 
@@ -492,21 +494,38 @@ def test_report_api_refreshes_approval_and_markdown_from_persisted_state(
     refreshed = response.json()
     assert refreshed["incident_information"]["status"] == expected_incident_status
     assert refreshed["response_details"]["status"] == decision_value
-    assert refreshed["response_details"]["execution_status"] == "NOT_EXECUTED"
+    expected_execution_status = (
+        "SIMULATED" if decision_value == "APPROVED" else "NOT_EXECUTED"
+    )
+    assert (
+        refreshed["response_details"]["execution_status"]
+        == expected_execution_status
+    )
     assert f"status is {decision_value}" in refreshed["executive_summary"]
-    assert "No response action was executed." in refreshed["executive_summary"]
+    if decision_value == "APPROVED":
+        assert "simulated in demo mode" in refreshed["executive_summary"]
+        assert "no system changes were made" in refreshed["executive_summary"]
+    else:
+        assert "No response action was executed." in refreshed["executive_summary"]
     assert refreshed["human_approval_history"][0]["audit_recorded"] is True
     assert refreshed["human_approval_history"][0]["status"] == decision_value
     assert refreshed["human_approval_history"][0]["decision"] == decision_value
+    if decision_value == "APPROVED":
+        assert refreshed["human_approval_history"][0]["simulation_result"]["mode"] == "SIMULATION_ONLY"
     assert any(
         item["event"] == "Human approval decision recorded"
         for item in refreshed["incident_timeline"]
     )
+    if decision_value == "APPROVED":
+        assert any(
+            item["event"] == "Approved response simulated"
+            for item in refreshed["incident_timeline"]
+        )
     assert markdown.status_code == 200
-    assert f'"status": "{decision_value}"' in markdown.text
-    assert '"execution_status": "NOT_EXECUTED"' in markdown.text
+    assert f"**Status:** {decision_value}" in markdown.text
+    assert f"**Execution Status:** {expected_execution_status}" in markdown.text
     assert f"status is {decision_value}" in markdown.text
-    assert '"status_at_generation": "PENDING_APPROVAL"' in markdown.text
+    assert "**Status At Generation:** PENDING_APPROVAL" in markdown.text
     assert decision_value == "APPROVED" or (
         "rejected and was not executed." in markdown.text
     )

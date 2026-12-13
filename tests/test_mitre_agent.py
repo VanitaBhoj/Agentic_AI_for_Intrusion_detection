@@ -1,5 +1,6 @@
 import pytest
 
+from src import database
 from src.agents.contracts import (
     InvestigationResult,
     MitreMappingResult,
@@ -7,6 +8,7 @@ from src.agents.contracts import (
 )
 from src.agents.mitre import mitre_attack_agent
 from src.agents import workflow
+from src.knowledge_base import get_attack_mapping
 
 
 def _investigation(**overrides):
@@ -27,7 +29,7 @@ def _investigation(**overrides):
     return payload
 
 
-def test_known_attack_with_valid_evidence_is_mapped_without_inventing_tactic_id():
+def test_known_attack_with_valid_evidence_includes_tactic_and_technique_ids():
     result = mitre_attack_agent(
         _investigation(),
         {"attack_type": "PortScan", "evidence_ids": ["ev-1"]},
@@ -36,9 +38,77 @@ def test_known_attack_with_valid_evidence_is_mapped_without_inventing_tactic_id(
     assert result.technique_id == "T1046"
     assert result.technique_name == "Network Service Discovery"
     assert result.tactic_name == "Discovery"
-    assert result.tactic_id is None
-    assert result.mapping_status == "partially_mapped"
+    assert result.tactic_id == "TA0007"
+    assert result.mapping_status == "mapped"
     assert result.confidence == 0.75
+
+
+@pytest.mark.parametrize(
+    ("attack_type", "expected_tactic_id"),
+    [
+        ("DDoS", "TA0040"),
+        ("PortScan", "TA0007"),
+        ("BruteForce", "TA0006"),
+        ("Web Attack", "TA0001"),
+        ("Bot", "TA0011"),
+        ("Infiltration", "TA0010"),
+    ],
+)
+def test_known_attack_catalog_entries_have_valid_tactic_ids(
+    attack_type, expected_tactic_id
+):
+    assert get_attack_mapping(attack_type)["tactic_id"] == expected_tactic_id
+
+
+def test_legacy_saved_mapping_is_enriched_from_the_current_attack_catalog(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(database, "DATABASE_DIR", tmp_path)
+    monkeypatch.setattr(database, "DB_PATH", tmp_path / "legacy-mapping.db")
+    database.initialize_database()
+    now = "2026-12-10T00:00:00Z"
+    with database.get_connection() as connection:
+        connection.execute(
+            """
+            INSERT INTO incidents (
+                incident_id, created_at, updated_at, status, risk_score,
+                severity, event_count, attack_type
+            ) VALUES ('legacy-incident', ?, ?, 'INVESTIGATING', 70, 'HIGH', 1, 'PortScan')
+            """,
+            (now, now),
+        )
+    old_mapping = {
+        "tactic_id": None,
+        "tactic_name": "Discovery",
+        "technique_id": "T1046",
+        "technique_name": "Network Service Discovery",
+        "justification": (
+            "Evidence alert-1 supports the mapping. The knowledge base does not "
+            "provide a tactic ID."
+        ),
+        "confidence": 0.75,
+        "evidence_ids": ["alert-1"],
+        "mapping_status": "partially_mapped",
+    }
+    database.save_agent_run(
+        {
+            "run_id": "legacy-run",
+            "incident_id": "legacy-incident",
+            "created_at": now,
+            "investigation": {},
+            "analysis": {
+                "attack_type": "PortScan",
+                "mitre_agent": old_mapping,
+            },
+            "recommendation": {},
+            "report": {"mitre_mapping": old_mapping},
+        }
+    )
+
+    incident = database.get_incident("legacy-incident")
+
+    assert incident["agent_runs"][0]["analysis"]["mitre_agent"]["tactic_id"] == "TA0007"
+    assert incident["agent_runs"][0]["report"]["mitre_mapping"]["tactic_id"] == "TA0007"
 
 
 def test_unknown_attack_type_returns_unknown_mapping():
@@ -48,6 +118,7 @@ def test_unknown_attack_type_returns_unknown_mapping():
     )
 
     assert result.mapping_status == "unknown"
+    assert result.tactic_id is None
     assert result.technique_id is None
     assert result.confidence == 0.0
 

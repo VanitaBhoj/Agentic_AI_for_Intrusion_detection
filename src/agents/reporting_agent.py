@@ -244,6 +244,10 @@ def _executive_summary(
     execution_status = response.get("execution_status")
     if execution_status == "NOT_EXECUTED":
         execution_text = "No response action was executed."
+    elif execution_status == "SIMULATED":
+        execution_text = (
+            "The approved response was simulated in demo mode; no system changes were made."
+        )
     elif execution_status:
         execution_text = f"Recorded response execution status: {execution_status}."
     else:
@@ -386,6 +390,7 @@ def reporting_agent(
                 if isinstance(response_data.get("workflow_metadata"), Mapping)
                 else None,
                 "execution_status": response_data.get("execution_status", "NOT_EXECUTED"),
+                "simulation_result": response_data.get("simulation_result"),
             }
         )
 
@@ -394,9 +399,14 @@ def reporting_agent(
     if isinstance(actions, (list, tuple)):
         recommendations.extend(item for item in actions if isinstance(item, str) and item)
     if response_data.get("status") == "APPROVED" and actions:
-        recommendations.append(
-            "The recommendation is approved but remains unexecuted; no containment is claimed."
-        )
+        if response_data.get("execution_status") == "SIMULATED":
+            recommendations.append(
+                "Approved response actions were simulated; no system changes were made."
+            )
+        else:
+            recommendations.append(
+                "The recommendation is approved but remains unexecuted; no containment is claimed."
+            )
     elif response_data.get("status") == "PENDING_APPROVAL":
         recommendations.append("The recommendation is awaiting an analyst decision.")
     elif response_data.get("status") == "REJECTED":
@@ -501,6 +511,11 @@ def refresh_report_approval_history(
         status = action.get("status", entry.get("status", "Unavailable"))
         decisions = audit_by_action.get(action_id, [])
         latest_audit = decisions[-1] if decisions else {}
+        audit_details = latest_audit.get("details")
+        if not isinstance(audit_details, Mapping):
+            audit_details = {}
+        simulation_result = audit_details.get("simulation_result")
+        execution_status = audit_details.get("execution_status", "NOT_EXECUTED")
         entry.update(
             {
                 "response_action_id": action_id,
@@ -510,7 +525,8 @@ def refresh_report_approval_history(
                 "decided_by": action.get("decided_by"),
                 "decided_at": action.get("decided_at"),
                 "audit_recorded": bool(latest_audit),
-                "execution_status": "NOT_EXECUTED",
+                "execution_status": execution_status,
+                "simulation_result": simulation_result,
             }
         )
         if action_id:
@@ -539,6 +555,25 @@ def refresh_report_approval_history(
         )
         if decided:
             timeline.append(decided)
+        if isinstance(simulation_result, Mapping):
+            simulation_time = simulation_result.get("simulated_at")
+            already_simulated = any(
+                item.get("event") == "Approved response simulated"
+                and isinstance(item.get("details"), Mapping)
+                and item["details"].get("response_action_id") == action_id
+                for item in timeline
+            )
+            simulation_entry = None if already_simulated else _timeline_entry(
+                simulation_time,
+                "Approved response simulated",
+                {
+                    "response_action_id": action_id,
+                    "execution_status": execution_status,
+                    "simulation_result": simulation_result,
+                },
+            )
+            if simulation_entry:
+                timeline.append(simulation_entry)
         if action_id in current_action_ids:
             matching_current_action = action
 
@@ -547,6 +582,15 @@ def refresh_report_approval_history(
         response_payload = response_details.to_dict()
         response_payload["status"] = matching_current_action.get(
             "status", response_payload["status"]
+        )
+        matching_history = history_by_id.get(
+            matching_current_action.get("action_id"), {}
+        )
+        response_payload["execution_status"] = matching_history.get(
+            "execution_status", "NOT_EXECUTED"
+        )
+        response_payload["simulation_result"] = matching_history.get(
+            "simulation_result"
         )
         response_details = ResponseRecommendation.from_dict(response_payload)
 
@@ -588,6 +632,7 @@ def refresh_report_approval_history(
             "The recommendation is awaiting an analyst decision.",
             "The recommendation was rejected and was not executed.",
             "The recommendation is approved but remains unexecuted; no containment is claimed.",
+            "Approved response actions were simulated; no system changes were made.",
         }
     ]
     current_status = (
@@ -603,9 +648,19 @@ def refresh_report_approval_history(
     if current_status == "PENDING_APPROVAL":
         recommendations.append("The recommendation is awaiting an analyst decision.")
     elif current_status == "APPROVED":
-        recommendations.append(
-            "The recommendation is approved but remains unexecuted; no containment is claimed."
+        matching_history = (
+            history_by_id.get(matching_current_action.get("action_id"), {})
+            if matching_current_action is not None
+            else {}
         )
+        if matching_history.get("execution_status") == "SIMULATED":
+            recommendations.append(
+                "Approved response actions were simulated; no system changes were made."
+            )
+        else:
+            recommendations.append(
+                "The recommendation is approved but remains unexecuted; no containment is claimed."
+            )
     elif current_status == "REJECTED":
         recommendations.append(
             "The recommendation was rejected and was not executed."
@@ -657,44 +712,79 @@ def refresh_report_approval_history(
 
 
 def render_report_markdown(report: IncidentReport) -> str:
-    """Render a report as Markdown without adding facts."""
+    """Render a readable analyst report without adding facts."""
 
-    def json_block(value: Any) -> str:
-        return f"```json\n{json.dumps(value, indent=2, ensure_ascii=False, default=str)}\n```"
+    def field_label(value: str) -> str:
+        return " ".join(
+            word.capitalize()
+            for word in value.replace("_", " ").replace("-", " ").split()
+        )
+
+    def display_value(value: Any) -> str:
+        if value is None or value == "":
+            return "Unavailable"
+        if isinstance(value, bool):
+            return "Yes" if value else "No"
+        if isinstance(value, (dict, list, tuple)):
+            return "See details below"
+        return str(value)
+
+    def markdown_details(value: Any, depth: int = 0) -> str:
+        indent = "  " * depth
+        if isinstance(value, Mapping):
+            if not value:
+                return f"{indent}- No details recorded."
+            lines: list[str] = []
+            for key, item in value.items():
+                label = field_label(str(key))
+                if isinstance(item, (Mapping, list, tuple)):
+                    lines.append(f"{indent}- **{label}**")
+                    lines.append(markdown_details(item, depth + 1))
+                else:
+                    lines.append(f"{indent}- **{label}:** {display_value(item)}")
+            return "\n".join(lines)
+        if isinstance(value, (list, tuple)):
+            if not value:
+                return f"{indent}- No items recorded."
+            lines = []
+            for index, item in enumerate(value, start=1):
+                if isinstance(item, (Mapping, list, tuple)):
+                    lines.append(f"{indent}- **Item {index}**")
+                    lines.append(markdown_details(item, depth + 1))
+                else:
+                    lines.append(f"{indent}- {display_value(item)}")
+            return "\n".join(lines)
+        if isinstance(value, str):
+            return f"{indent}{value}"
+        return f"{indent}{display_value(value)}"
 
     def contract_dict(value: Any) -> Any:
         payload = _payload(value)
         return payload if payload else "Unavailable"
+
+    def section(title: str, value: Any) -> str:
+        return f"\n## {title}\n{markdown_details(value)}"
 
     sections = [
         f"# Incident Report: {report.incident_id}",
         f"\n**Report ID:** {report.report_id}  \n**Generated at:** {report.generated_at}",
         "\n## A. Executive Summary",
         report.executive_summary or "Unavailable.",
-        "\n## B. Incident Information",
-        json_block(report.incident_information or {"status": "Unavailable"}),
-        "\n## C. Detection Details",
-        json_block(report.detection_details or {"details": "Unavailable"}),
-        "\n## D. Investigation Findings",
-        json_block(report.investigation_findings or {"findings": "Unavailable"}),
-        "\n## E. Threat Analysis",
-        json_block(contract_dict(report.attack_details)),
-        "\n## F. MITRE ATT&CK Mapping",
-        json_block(contract_dict(report.mitre_mapping)),
-        "\n## G. Risk Assessment",
-        json_block(contract_dict(report.risk_assessment)),
-        "\n## H. Response Recommendations",
-        json_block(contract_dict(report.response_details)),
-        "\n## I. Human Approval History",
-        json_block(report.human_approval_history or [{"status": "Unavailable"}]),
-        "\n## J. Evidence and Timeline",
-        f"Evidence references: {json_block(report.evidence_references or ['Unavailable'])}",
-        f"\nTimeline:\n{json_block(report.incident_timeline or ['Unavailable'])}",
-        "\n## K. Analyst Recommendations",
-        (
-            "\n".join(f"- {item}" for item in report.recommendations)
-            if report.recommendations
-            else "No recommendations recorded."
+        section("B. Incident Information", report.incident_information),
+        section("C. Detection Details", report.detection_details),
+        section("D. Investigation Findings", report.investigation_findings),
+        section("E. Threat Analysis", contract_dict(report.attack_details)),
+        section("F. MITRE ATT&CK Mapping", contract_dict(report.mitre_mapping)),
+        section("G. Risk Assessment", contract_dict(report.risk_assessment)),
+        section("H. Response Recommendations", contract_dict(report.response_details)),
+        section("I. Human Approval History", report.human_approval_history),
+        section(
+            "J. Evidence and Timeline",
+            {
+                "evidence_references": report.evidence_references,
+                "incident_timeline": report.incident_timeline,
+            },
         ),
+        section("K. Analyst Recommendations", report.recommendations),
     ]
     return "\n".join(sections).rstrip() + "\n"

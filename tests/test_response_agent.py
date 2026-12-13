@@ -303,11 +303,34 @@ def test_approval_api_preserves_decision_metadata_without_claiming_containment(
     assert action["status"] == decision
     assert action["decided_by"] == "test-analyst"
     assert action["decided_at"]
-    metadata = body["agent_runs"][0]["recommendation"]["workflow_metadata"]
+    recommendation = body["agent_runs"][0]["recommendation"]
+    metadata = recommendation["workflow_metadata"]
+    assert recommendation["status"] == decision
     assert metadata["decision"] == decision
     assert metadata["decided_by"] == "test-analyst"
     assert metadata["decided_at"] == action["decided_at"]
-    assert metadata["execution_status"] == "NOT_EXECUTED"
+    expected_execution_status = (
+        "SIMULATED" if decision == "APPROVED" else "NOT_EXECUTED"
+    )
+    assert recommendation["execution_status"] == expected_execution_status
+    assert metadata["execution_status"] == expected_execution_status
     audit = database.get_audit_log()
-    assert audit[0]["actor"] == "test-analyst"
-    assert audit[0]["action"] == f"response.{decision.lower()}"
+    assert any(
+        entry["actor"] == "test-analyst"
+        and entry["action"] == f"response.{decision.lower()}"
+        for entry in audit
+    )
+    if decision == "APPROVED":
+        simulation = recommendation["simulation_result"]
+        assert simulation["mode"] == "SIMULATION_ONLY"
+        assert simulation["actions"] == [
+            {"description": "Rate-limit after approval.", "status": "SIMULATED"}
+        ]
+        assert "No firewall, host, or account systems were changed." in simulation["message"]
+        assert any(
+            entry["action"] == "response.simulated"
+            and entry["details"]["simulation_result"] == simulation
+            for entry in audit
+        )
+    else:
+        assert recommendation["simulation_result"] is None

@@ -51,6 +51,14 @@ type ActionRationale = {
   rationale?: string;
 };
 
+type SimulationResult = {
+  mode?: string;
+  simulated_at?: string;
+  target?: Record<string, unknown>;
+  actions?: Array<{ description: string; status: string }>;
+  message?: string;
+};
+
 type Recommendation = {
   incident_id?: string;
   playbook_id?: string | null;
@@ -63,6 +71,7 @@ type Recommendation = {
   status?: string;
   risk_level?: string | null;
   execution_status?: string;
+  simulation_result?: SimulationResult | null;
   rationale?: string | null;
   response_action_id?: string;
   workflow_metadata?: {
@@ -71,6 +80,7 @@ type Recommendation = {
     decided_by?: string | null;
     decided_at?: string | null;
     execution_status?: string;
+    simulation_result?: SimulationResult | null;
   };
 };
 
@@ -158,8 +168,8 @@ const STAGES = [
   { step: 2, name: "Threat Analysis Agent", accent: "border-violet-800" },
   { step: 3, name: "MITRE ATT&CK Agent", accent: "border-fuchsia-800" },
   { step: 4, name: "Risk Assessment Agent", accent: "border-amber-800" },
-  { step: 5, name: "Response Agent", accent: "border-rose-900" },
-  { step: 6, name: "Reporting Agent", accent: "border-emerald-900" },
+  { step: 5, name: "Response Agent", accent: "border-rose-300" },
+  { step: 6, name: "Reporting Agent", accent: "border-emerald-300" },
 ];
 
 function text(value: unknown, fallback = "Unavailable"): string {
@@ -241,10 +251,10 @@ function statusFromSteps(
 
 function StatusBadge({ status }: { status: AgentStatus }) {
   const colors: Record<AgentStatus, string> = {
-    WAITING: "border-slate-700 bg-slate-900 text-slate-300",
-    RUNNING: "border-cyan-700 bg-cyan-950 text-cyan-200",
-    COMPLETED: "border-emerald-800 bg-emerald-950 text-emerald-300",
-    FAILED: "border-rose-800 bg-rose-950 text-rose-300",
+    WAITING: "border-slate-300 bg-slate-100 text-slate-700",
+    RUNNING: "border-cyan-300 bg-cyan-50 text-cyan-800",
+    COMPLETED: "border-emerald-300 bg-emerald-50 text-emerald-700",
+    FAILED: "border-rose-300 bg-rose-50 text-rose-700",
   };
   return (
     <span
@@ -257,15 +267,15 @@ function StatusBadge({ status }: { status: AgentStatus }) {
 
 function ApprovalBadge({ status }: { status: string }) {
   const colors: Record<string, string> = {
-    PENDING_APPROVAL: "border-amber-800 bg-amber-950 text-amber-200",
-    APPROVED: "border-emerald-800 bg-emerald-950 text-emerald-300",
-    REJECTED: "border-rose-800 bg-rose-950 text-rose-300",
-    RECOMMENDED: "border-cyan-800 bg-cyan-950 text-cyan-200",
+    PENDING_APPROVAL: "border-amber-300 bg-amber-50 text-amber-800",
+    APPROVED: "border-emerald-300 bg-emerald-50 text-emerald-700",
+    REJECTED: "border-rose-300 bg-rose-50 text-rose-700",
+    RECOMMENDED: "border-cyan-300 bg-cyan-50 text-cyan-800",
   };
   return (
     <span
       className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold tracking-wide ${
-        colors[status] || "border-slate-700 bg-slate-900 text-slate-300"
+        colors[status] || "border-slate-300 bg-slate-100 text-slate-700"
       }`}
     >
       {status}
@@ -273,15 +283,78 @@ function ApprovalBadge({ status }: { status: string }) {
   );
 }
 
-function JsonBlock({ value }: { value: unknown }) {
+function JsonBlock({ value, showRaw = true }: { value: unknown; showRaw?: boolean }) {
   if (value === null || value === undefined) {
-    return <p className="text-sm text-slate-500">Unavailable.</p>;
+    return <p className="text-sm text-slate-500">Not available.</p>;
+  }
+  if (Array.isArray(value)) {
+    if (!value.length) return <p className="text-sm text-slate-500">No items recorded.</p>;
+    return (
+      <>
+        <ul className="space-y-2">
+          {value.map((item, index) => (
+            <li key={index} className="rounded-lg border border-slate-200 bg-white p-3">
+              <JsonValue value={item} />
+            </li>
+          ))}
+        </ul>
+        {showRaw && <RawJson value={value} />}
+      </>
+    );
+  }
+  if (typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>);
+    if (!entries.length) return <p className="text-sm text-slate-500">No details recorded.</p>;
+    return (
+      <>
+        <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+          {entries.map(([key, item]) => (
+            <div key={key} className="min-w-0">
+              <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                {formatFieldName(key)}
+              </dt>
+              <dd className="mt-1 break-words text-sm text-slate-800">
+                <JsonValue value={item} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+        {showRaw && <RawJson value={value} />}
+      </>
+    );
   }
   return (
-    <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-slate-800 bg-slate-950/70 p-3 text-xs leading-5 text-slate-300">
-      {typeof value === "string" ? value : JSON.stringify(value, null, 2)}
-    </pre>
+    <div className="text-sm leading-6 text-slate-700">{String(value)}</div>
   );
+}
+
+function JsonValue({ value }: { value: unknown }) {
+  if (value === null || value === undefined || value === "") {
+    return <span className="text-slate-400">Not available</span>;
+  }
+  if (typeof value === "boolean") return <span>{value ? "Yes" : "No"}</span>;
+  if (typeof value === "object") return <JsonBlock value={value} showRaw={false} />;
+  return <span>{String(value)}</span>;
+}
+
+function RawJson({ value }: { value: unknown }) {
+  return (
+    <details className="mt-3 border-t border-slate-200 pt-2">
+      <summary className="cursor-pointer text-xs font-medium text-slate-500 hover:text-teal-700">
+        View raw JSON (developer)
+      </summary>
+      <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs leading-5 text-slate-700">
+        {JSON.stringify(value, null, 2)}
+      </pre>
+    </details>
+  );
+}
+
+function formatFieldName(value: string) {
+  return value
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
 function DataList({
@@ -293,7 +366,7 @@ function DataList({
 }) {
   return (
     <div className="space-y-2">
-      <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+      <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-600">
         {title}
       </h4>
       {items?.length ? (
@@ -301,7 +374,7 @@ function DataList({
           {items.map((item, index) => (
             <li
               key={index}
-              className="rounded-lg border border-slate-800 bg-slate-950/50 p-3 text-sm text-slate-300"
+              className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700"
             >
               {typeof item === "string" ? (
                 item
@@ -312,7 +385,7 @@ function DataList({
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-slate-500">No recorded data.</p>
+        <p className="text-sm text-slate-600">No recorded data.</p>
       )}
     </div>
   );
@@ -327,8 +400,8 @@ function Field({
 }) {
   return (
     <div>
-      <dt className="text-xs uppercase tracking-wide text-slate-500">{label}</dt>
-      <dd className="mt-1 break-words text-sm text-slate-200">{text(value)}</dd>
+      <dt className="text-xs uppercase tracking-wide text-slate-600">{label}</dt>
+      <dd className="mt-1 break-words text-sm text-slate-800">{text(value)}</dd>
     </div>
   );
 }
@@ -351,17 +424,17 @@ function StageCard({
     >
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 marker:hidden">
         <div>
-          <p className="font-semibold text-slate-100">
-            <span className="mr-2 font-mono text-slate-400">
+          <p className="font-semibold text-slate-900">
+            <span className="mr-2 font-mono text-slate-600">
               {String(stage.step).padStart(2, "0")}
             </span>
             {stage.name}
           </p>
-          <p className="mt-1 text-xs text-slate-500">Expand for agent output</p>
+          <p className="mt-1 text-xs text-slate-600">Expand for agent output</p>
         </div>
         <StatusBadge status={status} />
       </summary>
-      <div className="space-y-5 border-t border-slate-800 p-4">{children}</div>
+      <div className="space-y-5 border-t border-slate-200 p-4">{children}</div>
     </details>
   );
 }
@@ -521,6 +594,15 @@ export default function IncidentDetailPage() {
   );
   const sortedActions = incident?.response_actions ?? [];
   const hasReport = Boolean(report || latestRun?.report);
+  const targetAssetName =
+    investigation?.asset?.name || investigation?.asset_context?.name;
+  const investigationRuleNames = Array.from(
+    new Set(
+      (investigation?.rule_evidence ?? [])
+        .map((item) => item.name)
+        .filter((name): name is string => typeof name === "string" && Boolean(name)),
+    ),
+  );
   const statuses = STAGES.map((stage) => ({
     stage,
     status: getStageStatus(stage, incident, execution, workflowRunning),
@@ -545,13 +627,13 @@ export default function IncidentDetailPage() {
   const reportData = report ?? latestRun?.report ?? null;
 
   if (loadingIncident && !incident) {
-    return <p className="text-slate-400">Loading incident...</p>;
+    return <p className="text-slate-600">Loading incident...</p>;
   }
   if (!incident) {
     return (
-      <section className="rounded-xl border border-rose-900 bg-rose-950/30 p-5">
-        <h2 className="font-semibold text-rose-200">Incident unavailable</h2>
-        <p className="mt-2 text-sm text-rose-300">
+      <section className="rounded-xl border border-rose-300 bg-rose-50 p-5">
+        <h2 className="font-semibold text-rose-800">Incident unavailable</h2>
+        <p className="mt-2 text-sm text-rose-700">
           {pageError || "The incident could not be loaded."}
         </p>
       </section>
@@ -560,16 +642,16 @@ export default function IncidentDetailPage() {
 
   return (
     <div className="space-y-6">
-      <header className="rounded-xl border border-slate-800 bg-panel p-5">
+      <header className="rounded-xl border border-slate-200 bg-panel p-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="space-y-2">
-            <p className="text-xs uppercase tracking-wide text-cyan-400">
+            <p className="text-xs uppercase tracking-wide text-cyan-700">
               Incident · {incident.incident_id}
             </p>
-            <h1 className="text-2xl font-semibold text-slate-100">
+            <h1 className="text-2xl font-semibold text-slate-900">
               {incident.attack_type || "Unclassified activity"}
             </h1>
-            <p className="text-sm text-slate-400">
+            <p className="text-sm text-slate-600">
               {text(incident.source_ip)} → {text(incident.dest_ip)} · Incident
               lifecycle: {text(incident.status)} · risk{" "}
               {text(incident.risk_score)} ({text(incident.severity)})
@@ -577,7 +659,7 @@ export default function IncidentDetailPage() {
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2">
-              <span className="text-xs uppercase tracking-wide text-slate-400">
+              <span className="text-xs uppercase tracking-wide text-slate-600">
                 Workflow
               </span>
               <StatusBadge status={overallStatus} />
@@ -592,19 +674,19 @@ export default function IncidentDetailPage() {
           </div>
         </div>
         {workflowRunning && (
-          <p className="mt-4 rounded-lg border border-cyan-900 bg-cyan-950/30 p-3 text-sm text-cyan-200">
+          <p className="mt-4 rounded-lg border border-cyan-300 bg-cyan-50 p-3 text-sm text-cyan-800">
             The workflow is running. This API returns per-agent outcomes after
             the sequential run completes; individual stage progress is not
             streamed.
           </p>
         )}
         {message && (
-          <p className="mt-4 rounded-lg border border-emerald-900 bg-emerald-950/30 p-3 text-sm text-emerald-200">
+          <p className="mt-4 rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-800">
             {message}
           </p>
         )}
         {(pageError || workflowRequestError) && (
-          <p className="mt-4 rounded-lg border border-rose-900 bg-rose-950/30 p-3 text-sm text-rose-200">
+          <p className="mt-4 rounded-lg border border-rose-300 bg-rose-50 p-3 text-sm text-rose-800">
             {pageError || workflowRequestError}
           </p>
         )}
@@ -613,14 +695,14 @@ export default function IncidentDetailPage() {
       <section aria-label="Six-agent workflow" className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
-            <h2 className="font-semibold text-slate-100">Investigation workflow</h2>
-            <p className="text-xs text-slate-500">
+            <h2 className="font-semibold text-slate-900">Investigation workflow</h2>
+            <p className="text-xs text-slate-600">
               Stage outcomes come from the workflow response or saved agent
               results; unavailable outcomes remain WAITING.
             </p>
           </div>
           {latestRun?.created_at && (
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600">
               Latest run: {latestRun.created_at}
             </p>
           )}
@@ -635,71 +717,107 @@ export default function IncidentDetailPage() {
               defaultOpen={stage.step === 1}
             >
               {stage.step === 1 && (
-                <div className="space-y-5">
+                <div className="space-y-4">
                   {investigation ? (
                     <>
-                      <p className="text-sm leading-6 text-slate-200">
-                        {investigation.summary ||
-                          investigation.investigation_summary ||
-                          "Investigation summary unavailable."}
-                      </p>
-                      <dl className="grid gap-3 sm:grid-cols-2">
-                        <Field
-                          label="Suspicious source IP"
-                          value={investigation.source_ip || incident.source_ip}
-                        />
-                        <Field
-                          label="Destination IP"
-                          value={
-                            investigation.dest_ip ||
+                      <p className="text-sm leading-6 text-slate-700">
+                        Reviewed {incident.event_count} correlated{" "}
+                        {incident.event_count === 1 ? "event" : "events"} from{" "}
+                        <span className="font-mono text-slate-900">
+                          {investigation.source_ip || incident.source_ip || "unknown source"}
+                        </span>{" "}
+                        to{" "}
+                        <span className="font-mono text-slate-900">
+                          {investigation.dest_ip ||
                             investigation.destination_ip ||
-                            incident.dest_ip
-                          }
-                        />
-                        <Field
-                          label="Asset"
-                          value={
-                            investigation.asset?.name ||
-                            investigation.asset_context?.name
-                          }
-                        />
-                        <Field
-                          label="Failed login attempts"
-                          value={investigation.failed_login_count}
-                        />
+                            incident.dest_ip ||
+                            "unknown destination"}
+                        </span>
+                        .
+                        {typeof targetAssetName === "string" &&
+                          targetAssetName && (
+                          <span className="text-slate-500">
+                            {" "}Target asset:{" "}
+                            {targetAssetName}
+                          </span>
+                        )}
+                      </p>
+                      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                        {[
+                          {
+                            label: "Prior alerts reviewed",
+                            value: investigation.previous_alerts?.length ?? 0,
+                          },
+                          {
+                            label: "Related flows reviewed",
+                            value: investigation.related_connections?.length ?? 0,
+                          },
+                          {
+                            label: "Failed logins",
+                            value: investigation.failed_login_count ?? 0,
+                          },
+                          {
+                            label: "Unique rules",
+                            value: investigationRuleNames.length,
+                          },
+                        ].map((item) => (
+                          <div
+                            key={item.label}
+                            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5"
+                          >
+                            <dt className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                              {item.label}
+                            </dt>
+                            <dd className="mt-1 text-lg font-semibold tabular-nums text-slate-900">
+                              {item.value}
+                            </dd>
+                          </div>
+                        ))}
                       </dl>
-                      <DataList
-                        title="Collected evidence"
-                        items={[
-                          ...(investigation.evidence ?? []),
-                          ...(investigation.rule_evidence ?? []),
-                        ]}
-                      />
-                      <div className="grid gap-4 md:grid-cols-2">
-                        <DataList
-                          title="Prior alerts"
-                          items={investigation.previous_alerts}
-                        />
-                        <DataList
-                          title="Related connections"
-                          items={investigation.related_connections}
-                        />
-                        <DataList
-                          title="Authentication telemetry"
-                          items={investigation.login_attempts}
-                        />
-                        <DataList
-                          title="Alert identifiers"
-                          items={investigation.alert_ids}
-                        />
+                      <div>
+                        <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                          Key rule signals
+                        </h4>
+                        {investigationRuleNames.length ? (
+                          <div className="flex flex-wrap gap-2">
+                            {investigationRuleNames.slice(0, 3).map((name) => (
+                              <span
+                                key={name}
+                                className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800"
+                              >
+                                {name}
+                              </span>
+                            ))}
+                            {investigationRuleNames.length > 3 && (
+                              <span className="self-center text-xs text-slate-500">
+                                +{investigationRuleNames.length - 3} more
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <p className="text-sm text-slate-500">No rule signals recorded.</p>
+                        )}
                       </div>
+                      <details className="rounded-lg border border-slate-200 bg-white">
+                        <summary className="cursor-pointer px-3 py-2.5 text-sm font-medium text-slate-700 hover:text-teal-700">
+                          View supporting records and telemetry
+                        </summary>
+                        <div className="grid gap-4 border-t border-slate-200 p-3 md:grid-cols-2">
+                          <DataList title="Prior alerts" items={investigation.previous_alerts} />
+                          <DataList title="Related connections" items={investigation.related_connections} />
+                          <DataList title="Authentication telemetry" items={investigation.login_attempts} />
+                          <DataList title="Rule evidence" items={investigation.rule_evidence} />
+                          <DataList title="Collected evidence" items={investigation.evidence} />
+                          <DataList title="Alert identifiers" items={investigation.alert_ids} />
+                          <DataList title="Detection events" items={incident.events} />
+                        </div>
+                      </details>
                     </>
                   ) : (
-                    <p className="text-sm text-slate-500">
+                    <p className="text-sm text-slate-600">
                       No persisted investigation result is available yet.
                     </p>
                   )}
-                  <DataList title="Relevant detection events" items={incident.events} />
                 </div>
               )}
 
@@ -711,7 +829,7 @@ export default function IncidentDetailPage() {
                       value={analysis?.attack_type || incident.attack_type}
                     />
                     <Field
-                      label="Analysis confidence"
+                      label="Latest ML detector confidence"
                       value={confidence(analysis?.confidence)}
                     />
                     <Field
@@ -725,11 +843,14 @@ export default function IncidentDetailPage() {
                       }
                     />
                   </dl>
+                  <p className="text-xs leading-5 text-slate-500">
+                    Confidence is the latest flow&apos;s binary ML detector probability; it is not an LLM-generated confidence score.
+                  </p>
                   <div>
-                    <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
+                    <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-600">
                       Attack explanation
                     </h4>
-                    <p className="rounded-lg border border-slate-800 bg-slate-950/50 p-3 text-sm leading-6 text-slate-200">
+                    <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm leading-6 text-slate-800">
                       {analysis?.narrative || "Threat analysis unavailable."}
                     </p>
                   </div>
@@ -740,7 +861,7 @@ export default function IncidentDetailPage() {
               {stage.step === 3 && (
                 <div className="space-y-4">
                   {mappingUnknown && (
-                    <p className="rounded-lg border border-amber-900 bg-amber-950/30 p-3 text-sm text-amber-200">
+                    <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
                       Mapping is unknown or unavailable. No ATT&CK technique is
                       inferred by this page.
                     </p>
@@ -757,10 +878,10 @@ export default function IncidentDetailPage() {
                     />
                   </dl>
                   <div>
-                    <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
+                    <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-600">
                       Mapping justification
                     </h4>
-                    <p className="text-sm leading-6 text-slate-300">
+                    <p className="text-sm leading-6 text-slate-700">
                       {mapping?.justification || "No mapping justification recorded."}
                     </p>
                   </div>
@@ -790,10 +911,10 @@ export default function IncidentDetailPage() {
                   </dl>
                   <DataList title="Risk factors" items={risk?.risk_factors} />
                   <div>
-                    <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
+                    <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-600">
                       Assessment explanation
                     </h4>
-                    <p className="text-sm leading-6 text-slate-300">
+                    <p className="text-sm leading-6 text-slate-700">
                       {risk?.assessment_summary || "Risk assessment unavailable."}
                     </p>
                   </div>
@@ -826,11 +947,35 @@ export default function IncidentDetailPage() {
                           }
                         />
                       </dl>
-                      <p className="rounded-lg border border-amber-900 bg-amber-950/20 p-3 text-sm text-amber-100">
-                        Approval is not execution. This prototype does not
-                        execute containment actions.
-                      </p>
-                      <p className="text-sm leading-6 text-slate-300">
+                      {recommendation.execution_status === "SIMULATED" ? (
+                        <div className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+                          <p className="font-semibold">Approved response simulated</p>
+                          <p>{recommendation.simulation_result?.message || "Demo simulation completed; no system changes were made."}</p>
+                        </div>
+                      ) : (
+                        <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800">
+                          An approval runs a demo simulation only. No firewall,
+                          host, or account changes are made.
+                        </p>
+                      )}
+                      {recommendation.simulation_result && (
+                        <div className="rounded-lg border border-emerald-100 bg-white p-3">
+                          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                            Simulated response steps
+                          </p>
+                          <p className="mb-3 text-xs text-slate-500">
+                            Target: {text(recommendation.simulation_result.target?.source_ip)} → {text(recommendation.simulation_result.target?.dest_ip)}
+                            {recommendation.simulation_result.simulated_at
+                              ? ` · ${recommendation.simulation_result.simulated_at}`
+                              : ""}
+                          </p>
+                          <DataList
+                            title="Recorded outcomes"
+                            items={recommendation.simulation_result.actions}
+                          />
+                        </div>
+                      )}
+                      <p className="text-sm leading-6 text-slate-700">
                         {recommendation.rationale ||
                           "No response rationale recorded."}
                       </p>
@@ -849,23 +994,23 @@ export default function IncidentDetailPage() {
                         items={recommendation.action_rationales}
                       />
                       <div className="space-y-3">
-                        <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                        <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-600">
                           Approval controls and history
                         </h4>
                         {sortedActions.length ? (
                           sortedActions.map((action) => (
                             <div
                               key={action.action_id}
-                              className="rounded-lg border border-slate-800 bg-slate-950/50 p-3"
+                              className="rounded-lg border border-slate-200 bg-slate-50 p-3"
                             >
                               <div className="flex flex-wrap items-center justify-between gap-2">
-                                <span className="text-sm font-medium text-slate-200">
+                                <span className="text-sm font-medium text-slate-800">
                                   {action.playbook_id || "Response action"}
                                 </span>
                                 <ApprovalBadge status={action.status} />
                               </div>
                               <DataList title="Actions" items={action.actions} />
-                              <p className="mt-2 text-xs text-slate-500">
+                              <p className="mt-2 text-xs text-slate-600">
                                 Decision: {action.status}
                                 {action.decided_by
                                   ? ` by ${action.decided_by}`
@@ -892,7 +1037,7 @@ export default function IncidentDetailPage() {
                                       decide(action.action_id, "REJECTED")
                                     }
                                     disabled={decisionPendingId !== null}
-                                    className="rounded bg-slate-700 px-3 py-1.5 text-sm disabled:opacity-50"
+                                    className="rounded bg-slate-500 px-3 py-1.5 text-sm text-white disabled:opacity-50"
                                   >
                                     Reject
                                   </button>
@@ -901,14 +1046,14 @@ export default function IncidentDetailPage() {
                             </div>
                           ))
                         ) : (
-                          <p className="text-sm text-slate-500">
+                          <p className="text-sm text-slate-600">
                             No persisted response actions.
                           </p>
                         )}
                       </div>
                     </>
                   ) : (
-                    <p className="text-sm text-slate-500">
+                    <p className="text-sm text-slate-600">
                       No response recommendation is available yet.
                     </p>
                   )}
@@ -917,7 +1062,7 @@ export default function IncidentDetailPage() {
 
               {stage.step === 6 && (
                 <div className="space-y-4">
-                  <p className="text-sm text-slate-300">
+                  <p className="text-sm text-slate-700">
                     Report generation status:{" "}
                     <strong>{status}</strong>
                   </p>
@@ -934,27 +1079,27 @@ export default function IncidentDetailPage() {
                         href={`${API_BASE}/reports/${encodeURIComponent(
                           incident.incident_id,
                         )}/download`}
-                        className="rounded border border-emerald-800 px-3 py-2 text-sm text-emerald-200 hover:bg-emerald-950/50"
+                        className="rounded border border-emerald-300 px-3 py-2 text-sm text-emerald-700 hover:bg-emerald-50"
                       >
                         Download Markdown
                       </a>
                     )}
                   </div>
                   {reportError && (
-                    <p className="text-sm text-rose-300">{reportError}</p>
+                    <p className="text-sm text-rose-700">{reportError}</p>
                   )}
                   {!hasReport && (
-                    <p className="text-sm text-slate-500">
+                    <p className="text-sm text-slate-600">
                       No persisted report is available for this run.
                     </p>
                   )}
                   {reportVisible && reportData && (
-                    <div className="space-y-3 border-t border-slate-800 pt-4">
-                      <p className="text-xs text-slate-500">
+                    <div className="space-y-3 border-t border-slate-200 pt-4">
+                      <p className="text-xs text-slate-600">
                         Report {text(reportData.report_id)} · generated{" "}
                         {text(reportData.generated_at)}
                       </p>
-                      <p className="text-sm leading-6 text-slate-200">
+                      <p className="text-sm leading-6 text-slate-800">
                         {reportData.executive_summary || "Summary unavailable."}
                       </p>
                       <ReportDetail title="Incident details" value={reportData.incident_information} />
@@ -986,8 +1131,8 @@ export default function IncidentDetailPage() {
 
 function ReportDetail({ title, value }: { title: string; value: unknown }) {
   return (
-    <details className="rounded-lg border border-slate-800 bg-slate-950/40">
-      <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-slate-300">
+    <details className="rounded-lg border border-slate-200 bg-slate-50">
+      <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-slate-700">
         {title}
       </summary>
       <div className="p-3 pt-1">

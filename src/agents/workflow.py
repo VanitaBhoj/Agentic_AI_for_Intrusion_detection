@@ -27,6 +27,7 @@ from src.agents.tools import (
     tool_get_related_connections,
 )
 from src.database import get_incident, log_audit, save_agent_run, save_response_action
+from src.event_confidence import latest_classifier_confidence
 from src.llm import complete, llm_enabled
 
 
@@ -96,6 +97,7 @@ def investigation_agent(incident: dict) -> dict:
 def threat_analysis_agent(incident: dict, investigation: dict) -> dict:
     attack_type = incident.get("attack_type")
     mapping = tool_get_attack_mapping(attack_type)
+    confidence = latest_classifier_confidence(incident.get("events"))
     recurrence = len(investigation["previous_alerts"])
     event_count = incident.get("event_count", len(incident.get("events", [])))
     failed_logins = investigation.get("failed_login_count", 0)
@@ -162,6 +164,7 @@ def threat_analysis_agent(incident: dict, investigation: dict) -> dict:
         "agent": "threat-analysis",
         "title": "Threat Analysis Agent",
         "attack_type": attack_type,
+        "confidence": confidence,
         "mitre": mapping,
         "event_count": event_count,
         "recurrence": recurrence,

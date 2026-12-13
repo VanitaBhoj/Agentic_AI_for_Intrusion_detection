@@ -129,6 +129,7 @@ class ResponseRecommendation(_SerializableContract):
     status: str = "NOT_ASSESSED"
     risk_level: str | None = None
     execution_status: str = "NOT_EXECUTED"
+    simulation_result: dict[str, Any] | None = None
     rationale: str | None = None
 
 

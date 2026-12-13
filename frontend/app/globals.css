@@ -3,10 +3,115 @@
 @tailwind utilities;
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
+  --color-navy: #10233f;
+  --color-muted: #64748b;
+  --color-border: #e2eaf2;
+  --color-teal: #0f766e;
+}
+
+* {
+  box-sizing: border-box;
 }
 
 body {
-  background: #070b14;
-  color: #e5e7eb;
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(14, 116, 144, 0.055), transparent 32rem),
+    #f4f7fb;
+  color: #172b46;
+  font-feature-settings: "ss01" on;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: #ccfbf1;
+  color: #134e4a;
+}
+
+a,
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+a {
+  transition:
+    color 150ms ease,
+    background-color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    transform 150ms ease;
+}
+
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible {
+  outline: 3px solid rgba(13, 148, 136, 0.45);
+  outline-offset: 3px;
+}
+
+.surface-card {
+  border: 1px solid var(--color-border);
+  border-radius: 1rem;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(15, 35, 63, 0.035);
+}
+
+.table-shell {
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 1rem;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(15, 35, 63, 0.035);
+}
+
+.dashboard-table th {
+  padding: 0.85rem 1rem;
+  background: #f7f9fc;
+  color: #64748b;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.075em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.dashboard-table td {
+  padding: 0.95rem 1rem;
+  vertical-align: middle;
+}
+
+.dashboard-table tbody tr {
+  border-top: 1px solid #edf1f6;
+}
+
+.dashboard-table tbody tr:hover {
+  background: #f8fbfd;
+}
+
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 0.65rem;
+  padding: 0.55rem 0.75rem;
+  color: #52647a;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.nav-link:hover {
+  background: #f0fdfa;
+  color: var(--color-teal);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
 }
